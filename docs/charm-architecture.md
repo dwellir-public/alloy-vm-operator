@@ -146,7 +146,7 @@ purge the package with `apt-get purge alloy`.
 
 ## Read-only diagnostics
 
-`get-diagnostics` is wired in `src/charm.py`; `src/diagnostics.py` owns the
+`print-info` is wired in `src/charm.py`; `src/diagnostics.py` owns the
 fixed service/config/journal probes. It uses `alloy.verify_config` for syntax
 validation and reads the existing ownership marker without claiming it. It
 does not call reconciliation or change workload/unit state. Probe failures

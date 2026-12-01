@@ -144,7 +144,7 @@ parts:
       - astral-uv
 
 actions:
-  get-diagnostics:
+  print-info:
     description: |
       Read-only Alloy service/process state, configuration syntax check and SHA256,
       and recent Alloy journal entries, including warnings/errors. Does not restart,

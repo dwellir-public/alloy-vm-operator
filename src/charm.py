@@ -207,7 +207,7 @@ class AlloyCharm(ops.CharmBase):
             peer_relation_name="alloy-peers",
             forward_alert_rules=False,
         )
-        self.framework.observe(self.on.get_diagnostics_action, self._on_get_diagnostics_action)
+        self.framework.observe(self.on.print_info_action, self._on_print_info_action)
         self.framework.observe(self.on.install, self._on_install)
         self.framework.observe(self.on.adopt_alloy_action, self._on_adopt_alloy_action)
         self.framework.observe(self.on.start, self._on_start)
@@ -473,7 +473,7 @@ class AlloyCharm(ops.CharmBase):
             _OWNERSHIP_STATUS_PREFIXES
         )
 
-    def _on_get_diagnostics_action(self, event: ops.ActionEvent) -> None:
+    def _on_print_info_action(self, event: ops.ActionEvent) -> None:
         """Report machine diagnostics without invoking lifecycle reconciliation."""
         try:
             results = diagnostics.collect(

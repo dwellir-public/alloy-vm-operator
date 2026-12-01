@@ -766,11 +766,11 @@ it does not restart the workloads being monitored.
 Run this action on **every unit** before and after a refresh:
 
 ```bash
-juju run -m <controller>:<owner>/<model> alloy-vm/0 get-diagnostics
-juju run -m <controller>:<owner>/<model> alloy-vm/0 get-diagnostics lookback-minutes=5 log-lines=100
+juju run -m <controller>:<owner>/<model> alloy-vm/0 print-info
+juju run -m <controller>:<owner>/<model> alloy-vm/0 print-info lookback-minutes=5 log-lines=100
 ```
 
-`get-diagnostics` needs action access, not SSH or `juju exec`. It reads
+`print-info` needs action access, not SSH or `juju exec`. It reads
 `alloy.service`, checks the syntax of `/etc/alloy/config.alloy` with the existing
 `alloy fmt` check (without `--write`), and reads that service's local journal.
 It never starts, restarts, reloads, reconfigures or adopts Alloy and does not

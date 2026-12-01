@@ -25,13 +25,13 @@ def test_diagnostics_preserves_service_and_config():
             timeout=1200,
         )
         unit = next(iter(juju.status().get_units(APP)))
-        before = juju.run(unit, "get-diagnostics", {"log-lines": 0}, wait=60).results
+        before = juju.run(unit, "print-info", {"log-lines": 0}, wait=60).results
         assert before["service-state"] == "active"
         assert before["config-syntax"] == "valid"
         assert str(before["owned-by-unit"]).lower() == "true"
         assert int(before["main-pid"]) > 0
         after = juju.run(
-            unit, "get-diagnostics", {"lookback-minutes": 1, "log-lines": 5}, wait=60
+            unit, "print-info", {"lookback-minutes": 1, "log-lines": 5}, wait=60
         ).results
         for key in ("main-pid", "process-start-time", "config-sha256", "owner", "unit-status"):
             assert after[key] == before[key]

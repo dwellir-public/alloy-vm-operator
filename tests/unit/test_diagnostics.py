@@ -50,9 +50,9 @@ def test_action_is_read_only_and_available_on_unhealthy_units(monkeypatch, probe
         monkeypatch.setattr(AlloyCharm, method, unexpected)
     for method in ("start", "stop", "restart", "reload", "install", "write_config_text"):
         monkeypatch.setattr(diagnostics.alloy, method, unexpected)
-    state = ctx.run(ctx.on.action("get-diagnostics"), testing.State(unit_status=unit_status))
+    state = ctx.run(ctx.on.action("print-info"), testing.State(unit_status=unit_status))
 
-    after = ctx.run(ctx.on.action("get-diagnostics"), state)
+    after = ctx.run(ctx.on.action("print-info"), state)
 
     assert after.unit_status == state.unit_status
     assert after.relations == state.relations
@@ -72,7 +72,7 @@ def test_action_is_read_only_and_available_on_unhealthy_units(monkeypatch, probe
 @pytest.mark.real_ownership
 def test_action_does_not_adopt_an_unowned_installation(probes):
     ctx = testing.Context(AlloyCharm)
-    ctx.run(ctx.on.action("get-diagnostics"), testing.State())
+    ctx.run(ctx.on.action("print-info"), testing.State())
     assert ctx.action_results is not None
     assert ctx.action_results["owner"] == "unclaimed"
     assert ctx.action_results["owned-by-unit"] is False
@@ -83,7 +83,7 @@ def test_action_does_not_adopt_an_unowned_installation(probes):
 def test_action_reports_other_owner(probes):
     alloy_ownership.claim("other/7", installed=False)
     ctx = testing.Context(AlloyCharm)
-    ctx.run(ctx.on.action("get-diagnostics"), testing.State())
+    ctx.run(ctx.on.action("print-info"), testing.State())
     assert ctx.action_results is not None
     assert ctx.action_results["owner"] == "other/7"
     assert ctx.action_results["owned-by-unit"] is False
