@@ -19,9 +19,6 @@ def test_diagnostics_preserves_service_and_config():
     assert artifact.is_file()
     with jubilant.temp_model(controller="local") as juju:
         juju.deploy(artifact, app=APP, base=BASE)
-        if APP == "alloy-sub":
-            juju.deploy("ubuntu", app="principal", base=BASE, channel="latest/stable")
-            juju.integrate(f"{APP}:juju-info", "principal:juju-info")
         juju.wait(
             lambda status: bool(status.get_units(APP)) and jubilant.all_agents_idle(status),
             error=jubilant.any_error,

@@ -27,12 +27,20 @@ def _command(args: list[str]) -> str:
     ).stdout
 
 
+def _redact_url(match: re.Match[str]) -> str:
+    """Keep the endpoint location while removing URL credentials and parameters."""
+    url = match.group(0)
+    url = re.sub(r"(https?://)[^/@]+@", r"\1[redacted]@", url)
+    return re.sub(r"[?#].*", "?[redacted]", url)
+
+
 def _redact_logs(text: str) -> str:
     """Remove common credential forms from journal messages before returning them."""
-    text = re.sub(r"https?://[^\s\"<>]+", "[redacted-url]", text)
-    text = re.sub(r"(?i)bearer\s+[^\s\"]+", "Bearer [redacted]", text)
+    text = re.sub(r"https?://[^\s\"'<>]+", _redact_url, text)
+    text = re.sub(r"(?i)\b(basic|bearer)\s+[^\s\"',}]+", r"\1 [redacted]", text)
     return re.sub(
-        r'(?i)((?:password|token|api[_-]?key|authorization)\s*[=:]\s*)("[^"\n]*"|[^\s,]+)',
+        r"(?i)((?:password|token|api[_-]?key|authorization|(?:client[_-]?)?secret)"
+        r"[\"']?\s*[=:]\s*)(\"[^\"\n]*\"|'[^'\n]*'|[^\s,}]+)",
         r"\1[redacted]",
         text,
     )
@@ -116,5 +124,10 @@ def collect(*, lookback_minutes: int, log_lines: int) -> dict[str, str | bool]:
     logs_bytes = _redact_logs(logs).encode("utf-8")
     result["logs-status"] = "ok"
     result["logs-truncated"] = len(logs_bytes) > MAX_LOG_BYTES
-    result["recent-logs"] = logs_bytes[:MAX_LOG_BYTES].decode("utf-8", errors="ignore")
+    tail = logs_bytes[-MAX_LOG_BYTES:]
+    if len(logs_bytes) > MAX_LOG_BYTES and logs_bytes[-MAX_LOG_BYTES - 1] != 10:
+        # Drop a partial first entry when complete newer entries are available.
+        if b"\n" in tail.rstrip(b"\n"):
+            tail = tail.split(b"\n", 1)[1]
+    result["recent-logs"] = tail.decode("utf-8", errors="ignore")
     return result

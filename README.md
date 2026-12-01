@@ -789,7 +789,7 @@ Logs include all journal priorities (Alloy also embeds severity in its message),
 default to the last 10 minutes / 50
 entries, and are capped at 16 KiB. Use `log-lines=0` to skip them. An empty log
 result means no matching retained entries were returned, not proof of health.
-Common credential forms and URLs are redacted; review messages before sharing
+Common credentials, URL userinfo and query strings are redacted; URL hosts and paths remain visible; review messages before sharing
 because arbitrary application log content may still contain sensitive data.
 Configuration contents and parser error output are never returned. Each service
 or journal query times out after 10 seconds; syntax validation after 30 seconds.

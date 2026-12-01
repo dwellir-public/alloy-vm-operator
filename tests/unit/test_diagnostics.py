@@ -173,3 +173,37 @@ def test_redacts_common_credentials():
         'password="secret value" api_key=secret Bearer secret https://host/query?token=secret'
     )
     assert "secret" not in diagnostics._redact_logs(message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Authorization: Basic dXNlcjpzZWNyZXQ=",
+        '{"password":"hunter2"}',
+        "client_secret=hunter2 secret=hunter2",
+        "Authorization: Bearer hunter2",
+    ],
+)
+def test_redacts_reviewed_credential_forms(message):
+    output = diagnostics._redact_logs(message)
+    assert "dXNlcjpzZWNyZXQ=" not in output
+    assert "hunter2" not in output
+    assert "[redacted]" in output
+
+
+def test_url_location_survives_redaction():
+    output = diagnostics._redact_logs(
+        "failed https://user:password@host:3100/loki/push?token=hidden"
+    )
+    assert output == "failed https://[redacted]@host:3100/loki/push?[redacted]"
+
+
+def test_truncation_preserves_newest_complete_lines(monkeypatch, probes):
+    logs = "old entry\n" * diagnostics.MAX_LOG_BYTES + "newest entry\n"
+    monkeypatch.setattr(diagnostics, "_command", lambda _: logs)
+    result = diagnostics.collect(lookback_minutes=5, log_lines=100)
+    output = str(result["recent-logs"])
+    assert len(output.encode()) <= diagnostics.MAX_LOG_BYTES
+    assert output.startswith("old entry\n")
+    assert output.endswith("newest entry\n")
+    assert result["logs-truncated"] is True

@@ -484,13 +484,9 @@ class AlloyCharm(ops.CharmBase):
             event.fail(str(exc))
             return
         results["unit-status"] = self.unit.status.name
-        try:
-            owner = alloy_ownership.current_owner()
-            results["owner"] = owner or "unclaimed"
-            results["owned-by-unit"] = owner == self.unit.name
-        except OSError:
-            results["owner"] = "unknown"
-            results["owned-by-unit"] = False
+        owner = alloy_ownership.current_owner()
+        results["owner"] = owner or "unclaimed"
+        results["owned-by-unit"] = owner == self.unit.name
         event.set_results(results)
 
     def _on_adopt_alloy_action(self, event: ops.ActionEvent) -> None:
