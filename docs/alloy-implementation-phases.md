@@ -4,7 +4,7 @@ This document consolidates the Alloy VM charm scope, implementation conventions,
 
 ## Scope
 
-The `alloy-vm` charm is a machine charm for Grafana Alloy on Ubuntu. It should install `grafana-alloy`, manage the systemd service, and support Ubuntu 22.04 and 24.04.
+The `alloy-vm` charm is a machine charm for Grafana Alloy on Ubuntu. It should install `grafana-alloy`, manage the systemd service, and support Ubuntu 22.04, 24.04 and 26.04.
 
 Release 1 is focused on logging:
 
