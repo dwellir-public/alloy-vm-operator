@@ -32,6 +32,7 @@ def test_workflows_use_least_privilege_permissions():
     assert release["permissions"] == {"contents": "read"}
     assert release["jobs"]["build-ubuntu-22"]["permissions"] == {"contents": "read"}
     assert release["jobs"]["build-ubuntu-24"]["permissions"] == {"contents": "read"}
+    assert release["jobs"]["build-ubuntu-26"]["permissions"] == {"contents": "read"}
     assert release["jobs"]["release"]["permissions"] == {"actions": "read", "contents": "read"}
     assert release["jobs"]["github-release"]["permissions"] == {
         "actions": "read",
@@ -49,7 +50,8 @@ def test_release_is_manual_main_only_and_serialized():
     jobs = workflow["jobs"]
     assert jobs["build-ubuntu-22"]["if"] == "github.ref == 'refs/heads/main'"
     assert jobs["build-ubuntu-24"]["if"] == "github.ref == 'refs/heads/main'"
-    assert jobs["release"]["needs"] == ["build-ubuntu-22", "build-ubuntu-24"]
+    assert jobs["build-ubuntu-26"]["if"] == "github.ref == 'refs/heads/main'"
+    assert jobs["release"]["needs"] == ["build-ubuntu-22", "build-ubuntu-24", "build-ubuntu-26"]
     assert jobs["github-release"]["needs"] == ["release"]
     assert all("concurrency" not in job for job in jobs.values())
 
@@ -58,8 +60,9 @@ def test_release_preserves_base_artifacts_and_only_edge():
     text = RELEASE_WORKFLOW.read_text()
     assert "./alloy-vm_ubuntu@22.04-amd64.charm" in text
     assert "./alloy-vm_ubuntu@24.04-amd64.charm" in text
+    assert "./alloy-vm_ubuntu@26.04-amd64.charm" in text
     commands = re.findall(r"^\s*[^#\n]*charmcraft\s+(?:upload|release)[^\n]*$", text, re.MULTILINE)
-    assert len(commands) == 2
+    assert len(commands) == 3
     assert all("upload" in command and "--release latest/edge" in command for command in commands)
     assert not any(re.search(r"latest/(?:candidate|stable)", command) for command in commands)
 
@@ -67,7 +70,7 @@ def test_release_preserves_base_artifacts_and_only_edge():
 def test_revisions_metadata_and_existing_tag_are_hardened():
     workflow = _workflow(RELEASE_WORKFLOW)
     release_steps = workflow["jobs"]["release"]["steps"]
-    for step_id in ("upload_ubuntu_22", "upload_ubuntu_24"):
+    for step_id in ("upload_ubuntu_22", "upload_ubuntu_24", "upload_ubuntu_26"):
         script = next(step["run"] for step in release_steps if step.get("id") == step_id)
         assert '[[ ! "$revision" =~ ^[1-9][0-9]*$ ]]' in script
     steps = workflow["jobs"]["github-release"]["steps"]
@@ -76,9 +79,10 @@ def test_revisions_metadata_and_existing_tag_are_hardened():
         "CHANNEL": "${{ needs.release.outputs.release_channel }}",
         "REVISION_22": "${{ needs.release.outputs.rev_ubuntu_22 }}",
         "REVISION_24": "${{ needs.release.outputs.rev_ubuntu_24 }}",
+        "REVISION_26": "${{ needs.release.outputs.rev_ubuntu_26 }}",
     }
-    assert metadata["run"].count("=~ ^[1-9][0-9]*$") == 2
-    assert 'tag="latest-edge-r${REVISION_22}-r${REVISION_24}"' in metadata["run"]
+    assert metadata["run"].count("=~ ^[1-9][0-9]*$") == 3
+    assert 'tag="latest-edge-r${REVISION_22}-r${REVISION_24}-r${REVISION_26}"' in metadata["run"]
     provenance = next(
         step for step in steps if step["name"] == "Verify existing release tag provenance"
     )

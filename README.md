@@ -4,6 +4,7 @@ Supported bases:
 
 - Ubuntu 22.04 amd64
 - Ubuntu 24.04 amd64
+- Ubuntu 26.04 amd64
 
 ## Metrics scraping to Mimir
 

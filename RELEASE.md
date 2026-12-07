@@ -12,4 +12,6 @@ charmcraft upload alloy-vm_ubuntu@22.04-amd64.charm
 charmcraft release alloy-vm -r <release-number> -c edge
 charmcraft upload alloy-vm_ubuntu@24.04-amd64.charm
 charmcraft release alloy-vm -r <release-number> -c edge
+charmcraft upload alloy-vm_ubuntu@26.04-amd64.charm
+charmcraft release alloy-vm -r <release-number> -c edge
 ```
