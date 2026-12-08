@@ -287,10 +287,9 @@ The leader publishes one rule group, `<model-uuid>-<app>-host-metrics`, on
 - Disk usage is `1 - avail / size` per unit and mountpoint, skipping pseudo
   filesystems (`tmpfs`, `devtmpfs`, `overlay`, `squashfs`, `iso9660`, `ramfs`)
   and `/snap/*` mounts. Memory usage is `1 - MemAvailable / MemTotal`.
-- The disk alerts link to runbook
-  [GRA-0028](https://docs.internal.dwellir.com/docs/operations/grafana_alert_runbooks/gra_0028_host_disk_usage)
-  through their `runbook_url` annotation, and their summary starts with
-  `[GRA-0028]`. The memory alerts have no runbook yet.
+- The disk alerts link to the
+  [host disk usage runbook](docs/runbooks/host-disk-usage.md) through their
+  `runbook_url` annotation. The memory alerts have no runbook yet.
 - Warning and critical both fire above 90%; use an Alertmanager inhibition
   rule if you want one notification.
 - Rules travel only on `send-remote-write`; `grafana-cloud-config` carries

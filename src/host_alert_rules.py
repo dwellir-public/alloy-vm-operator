@@ -10,12 +10,11 @@ HOST_ALERT_GROUP_SUFFIX = "host-metrics"
 HOST_USAGE_WARNING_PERCENT = 80
 HOST_USAGE_CRITICAL_PERCENT = 90
 HOST_ALERT_FOR = "5m"
-# Registered in the Dwellir Grafana alert runbook registry. The ID prefixes the
-# summary so a responder can find the page when the link is not rendered.
-HOST_DISK_RUNBOOK_ID = "GRA-0028"
+# The runbook ships in this repository so that every operator of the charm can
+# open it. A unit test checks that the linked file exists.
+HOST_DISK_RUNBOOK_PATH = "docs/runbooks/host-disk-usage.md"
 HOST_DISK_RUNBOOK_URL = (
-    "https://docs.internal.dwellir.com/docs/operations/grafana_alert_runbooks/"
-    "gra_0028_host_disk_usage"
+    "https://github.com/dwellir-public/alloy-vm-operator/blob/main/" + HOST_DISK_RUNBOOK_PATH
 )
 # node_exporter already drops most pseudo filesystems; tmpfs mounts such as
 # /run survive its defaults and squashfs snaps are always 100% full.
@@ -91,8 +90,8 @@ def build_host_alert_rule_groups(*, model_uuid: str, application: str) -> list[d
                 disk_usage,
                 threshold,
                 severity,
-                f"[{HOST_DISK_RUNBOOK_ID}] Disk usage above {threshold}% on"
-                " {{ $labels.juju_unit }} ({{ $labels.mountpoint }})",
+                f"Disk usage above {threshold}% on {{{{ $labels.juju_unit }}}}"
+                " ({{ $labels.mountpoint }})",
                 _DISK_DESCRIPTION,
                 runbook_url=HOST_DISK_RUNBOOK_URL,
             )

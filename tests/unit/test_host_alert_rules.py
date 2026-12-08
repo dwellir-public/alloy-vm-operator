@@ -1,8 +1,13 @@
+from pathlib import Path
 from typing import Any, cast
 
 from alert_rules import validate_rule_groups
 from config_builder import HOST_METRICS_JOB_LABEL
-from host_alert_rules import build_host_alert_rule_groups
+from host_alert_rules import (
+    HOST_DISK_RUNBOOK_PATH,
+    HOST_DISK_RUNBOOK_URL,
+    build_host_alert_rule_groups,
+)
 
 MODEL_UUID = "00000000-0000-4000-8000-000000000111"
 # The series carry this charm's own topology from discovery.relabel "local_metrics",
@@ -88,17 +93,12 @@ def test_rules_do_not_set_topology_labels():
 def test_annotations_name_the_unit_mountpoint_and_value():
     rules = _rules()
     assert rules[0]["annotations"] == {
-        "summary": (
-            "[GRA-0028] Disk usage above 80% on {{ $labels.juju_unit }} ({{ $labels.mountpoint }})"
-        ),
+        "summary": "Disk usage above 80% on {{ $labels.juju_unit }} ({{ $labels.mountpoint }})",
         "description": (
             "{{ $labels.mountpoint }} on {{ $labels.juju_unit }} is "
             '{{ $value | printf "%.1f" }}% full.'
         ),
-        "runbook_url": (
-            "https://docs.internal.dwellir.com/docs/operations/grafana_alert_runbooks/"
-            "gra_0028_host_disk_usage"
-        ),
+        "runbook_url": HOST_DISK_RUNBOOK_URL,
     }
     assert rules[3]["annotations"] == {
         "summary": "Memory usage above 90% on {{ $labels.juju_unit }}",
@@ -132,8 +132,16 @@ def test_only_disk_rules_link_to_the_disk_runbook():
     for rule in _rules():
         annotations = rule["annotations"]
         if rule["alert"].startswith("HostDiskUsage"):
-            assert annotations["runbook_url"].endswith("/gra_0028_host_disk_usage")
-            assert annotations["summary"].startswith("[GRA-0028] ")
+            assert annotations["runbook_url"] == HOST_DISK_RUNBOOK_URL
         else:
             assert "runbook_url" not in annotations
-            assert "GRA-" not in annotations["summary"]
+
+
+def test_disk_runbook_link_points_at_a_file_in_this_repository():
+    """The link must work for every operator of the charm, so it targets the public repository."""
+    prefix = "https://github.com/dwellir-public/alloy-vm-operator/blob/main/"
+    assert HOST_DISK_RUNBOOK_URL == prefix + HOST_DISK_RUNBOOK_PATH
+    runbook = Path(__file__).resolve().parents[2] / HOST_DISK_RUNBOOK_PATH
+    text = runbook.read_text(encoding="utf-8")
+    assert "HostDiskUsageWarning" in text
+    assert "HostDiskUsageCritical" in text
