@@ -16,8 +16,10 @@ from config_builder import FileLogSource, LogSourceGroup, sanitize_component_nam
 _LABEL_NAME_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 _RESERVED_LABEL_PREFIX = "juju_"
 # The prefix keeps manual job components apart from the systemd-units group
-# ("juju") and from machine-observability groups named after applications.
-_COMPONENT_PREFIX = "manual_"
+# ("juju") and from machine-observability groups named "<application>_<unit>".
+# Juju application names never hold two hyphens in a row, so those names never
+# contain "__" and cannot collide with this prefix.
+_COMPONENT_PREFIX = "manual__"
 _SUPPORTED_FIELDS = {"name", "paths", "exclude", "labels"}
 
 
@@ -81,7 +83,7 @@ def _build_log_source_group(
     topology_labels: Mapping[str, str],
 ) -> LogSourceGroup:
     """Validate one manual job and translate it into the builder model."""
-    unsupported_fields = sorted(set(raw_job) - _SUPPORTED_FIELDS)
+    unsupported_fields = sorted(str(key) for key in set(raw_job) - _SUPPORTED_FIELDS)
     if unsupported_fields:
         raise ManualLogFilesError(
             f"manual log file job '{name}' contains unsupported fields: {unsupported_fields}"
@@ -132,8 +134,39 @@ def _parse_paths(name: str, field_name: str, raw_paths: object, *, required: boo
                 f"manual log file job '{name}' {field_name} entry '{path}' "
                 "must be an absolute path"
             )
+        if not _balanced_glob(path):
+            raise ManualLogFilesError(
+                f"manual log file job '{name}' {field_name} entry '{path}' "
+                "has an unclosed '[' or '{', which Alloy would ignore"
+            )
         paths.append(path)
     return paths
+
+
+def _balanced_glob(pattern: str) -> bool:
+    """Return True when every '[' and '{' in a glob is closed.
+
+    Alloy drops a malformed pattern without an error, so a bad exclude would
+    ship the files it was meant to skip.
+    """
+    braces = 0
+    in_class = escaped = False
+    for char in pattern:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif in_class:
+            in_class = char != "]"
+        elif char == "[":
+            in_class = True
+        elif char == "{":
+            braces += 1
+        elif char == "}":
+            if braces == 0:
+                return False
+            braces -= 1
+    return not (in_class or escaped or braces)
 
 
 def _parse_labels(name: str, raw_labels: object) -> dict[str, str]:

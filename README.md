@@ -719,15 +719,15 @@ juju config alloy-upgrade-clanker manual-log-files="$(cat manual-log-files.yaml)
 What Alloy will do:
 
 - render `local.file_match` and `loki.source.file` components named
-  `manual_upgrade_clanker_audit_filelogs`
-- render `loki.process "manual_upgrade_clanker_audit"`, which adds the Juju
+  `manual__upgrade_clanker_audit_filelogs`
+- render `loki.process "manual__upgrade_clanker_audit"`, which adds the Juju
   topology labels and the job labels
 - forward the entries to the existing `loki.write "main"` receiver
 
 Verify the rendered config:
 
 ```bash
-juju ssh alloy-upgrade-clanker/0 'grep -n "manual_upgrade_clanker_audit" -A12 /etc/alloy/config.alloy'
+juju ssh alloy-upgrade-clanker/0 'grep -n "manual__upgrade_clanker_audit" -A12 /etc/alloy/config.alloy'
 ```
 
 Query Loki for the stream:

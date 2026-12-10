@@ -1321,7 +1321,7 @@ def test_manual_log_files_render_with_loki(monkeypatch):
         manual_log_files=MANUAL_LOG_FILES,
     )
 
-    assert 'loki.process "manual_upgrade_clanker_audit" {' in rendered
+    assert 'loki.process "manual__upgrade_clanker_audit" {' in rendered
     assert '__path__ = "/var/log/upgrade-clanker/audit.jsonl",' in rendered
     assert 'service = "upgrade-clanker",' in rendered
     assert 'juju_application = "alloy-vm",' in rendered
@@ -1336,7 +1336,7 @@ def test_manual_log_files_wait_for_loki(monkeypatch):
         manual_log_files=MANUAL_LOG_FILES,
     )
 
-    assert "manual_upgrade_clanker_audit" not in rendered
+    assert "manual__upgrade_clanker_audit" not in rendered
     assert status == testing.WaitingStatus("Waiting for Loki before enabling manual log files")
 
 

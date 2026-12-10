@@ -33,7 +33,7 @@ def test_parse_manual_log_files_translates_valid_yaml():
 
     assert groups == [
         LogSourceGroup(
-            component_name="manual_upgrade_clanker_audit",
+            component_name="manual__upgrade_clanker_audit",
             topology_labels={
                 **TOPOLOGY,
                 "service": "upgrade-clanker",
@@ -99,6 +99,18 @@ def test_parse_manual_log_files_without_labels_keeps_topology_only():
             r"contains unsupported fields: \['format'\]",
         ),
         ("- name: app\n  paths: [/var/log/a.log]\n  labels: [a]", "'labels' must be a mapping"),
+        (
+            "- name: app\n  paths: [/var/log/a.log]\n  true: 1\n  extra: {}",
+            r"contains unsupported fields: \['True', 'extra'\]",
+        ),
+        (
+            "- name: app\n  paths: [/var/log/*.log]\n  exclude: ['/var/log/[ab.log']",
+            r"exclude entry '/var/log/\[ab.log' has an unclosed",
+        ),
+        (
+            "- name: app\n  paths: ['/var/log/{a,b.log']",
+            r"paths entry '/var/log/\{a,b.log' has an unclosed",
+        ),
     ],
 )
 def test_parse_manual_log_files_rejects_invalid_config(raw, message):
@@ -154,7 +166,7 @@ def test_manual_log_files_render_file_source_processor_and_writer():
 
     expected = "\n".join(
         [
-            'loki.process "manual_upgrade_clanker_audit" {',
+            'loki.process "manual__upgrade_clanker_audit" {',
             "  stage.static_labels {",
             "    values = {",
             '      juju_application = "alloy",',
@@ -169,7 +181,7 @@ def test_manual_log_files_render_file_source_processor_and_writer():
             "  forward_to = [loki.write.main.receiver]",
             "}",
             "",
-            'local.file_match "manual_upgrade_clanker_audit_filelogs" {',
+            'local.file_match "manual__upgrade_clanker_audit_filelogs" {',
             "  path_targets = [",
             "    {",
             '      __path__ = "/var/log/upgrade-clanker/audit.jsonl",',
@@ -177,9 +189,9 @@ def test_manual_log_files_render_file_source_processor_and_writer():
             "  ]",
             "}",
             "",
-            'loki.source.file "manual_upgrade_clanker_audit_filelogs" {',
-            "  targets    = local.file_match.manual_upgrade_clanker_audit_filelogs.targets",
-            "  forward_to = [loki.process.manual_upgrade_clanker_audit.receiver]",
+            'loki.source.file "manual__upgrade_clanker_audit_filelogs" {',
+            "  targets    = local.file_match.manual__upgrade_clanker_audit_filelogs.targets",
+            "  forward_to = [loki.process.manual__upgrade_clanker_audit.receiver]",
             "}",
         ]
     )
@@ -202,3 +214,18 @@ def test_manual_log_files_render_each_path_and_join_excludes_into_one_glob():
     assert rendered.count(exclude) == 2
     assert '__path__ = "/var/log/app/*.log",' in rendered
     assert '__path__ = "/srv/app/logs/*.log",' in rendered
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/var/log/[ab].log", "/var/log/{a,b}.log", "/var/log/{a,{b,c}}/*.log", "/var/log/a\\[.log"],
+)
+def test_parse_manual_log_files_accepts_closed_globs(path):
+    (group,) = _parse(f"- name: app\n  paths: ['{path}']\n")
+    assert group.file_log_sources[0].include == [path]
+
+
+def test_manual_component_names_cannot_collide_with_related_units():
+    (group,) = _parse("- name: audit-0\n  paths: [/var/log/a.log]\n")
+    # A related unit manual-audit/0 renders as "manual_audit_0".
+    assert group.component_name == "manual__audit_0"
