@@ -111,7 +111,7 @@ The important topology distinction is:
 - `machine-observability` log inputs render one `loki.process` per related
   principal and apply that provider's `source_topology`
 - `manual-log-files` jobs render one `loki.process` per job, named
-  `manual_<job>`, and apply `alloy-vm` topology plus the job's static labels.
+  `manual__<job>`, and apply `alloy-vm` topology plus the job's static labels.
   [`src/manual_log_files.py`](../src/manual_log_files.py) parses them into the
   same `LogSourceGroup` model as `machine-observability` log inputs. They render
   only when a Loki endpoint exists.
