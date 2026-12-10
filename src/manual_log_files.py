@@ -134,39 +134,58 @@ def _parse_paths(name: str, field_name: str, raw_paths: object, *, required: boo
                 f"manual log file job '{name}' {field_name} entry '{path}' "
                 "must be an absolute path"
             )
-        if not _balanced_glob(path):
+        if not _valid_glob(path):
             raise ManualLogFilesError(
                 f"manual log file job '{name}' {field_name} entry '{path}' "
-                "has an unclosed '[' or '{', which Alloy would ignore"
+                "has invalid glob syntax, which Alloy would ignore"
             )
         paths.append(path)
     return paths
 
 
-def _balanced_glob(pattern: str) -> bool:
-    """Return True when every '[' and '{' in a glob is closed.
+def _valid_glob(pattern: str) -> bool:
+    """Return True when the classes, braces, and escapes of a glob are well formed.
 
     Alloy drops a malformed pattern without an error, so a bad exclude would
     ship the files it was meant to skip.
     """
     braces = 0
-    in_class = escaped = False
-    for char in pattern:
-        if escaped:
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif in_class:
-            in_class = char != "]"
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\":
+            index += 1
+            if index == len(pattern):
+                return False
         elif char == "[":
-            in_class = True
+            index = _class_end(pattern, index + 1)
+            if index < 0:
+                return False
         elif char == "{":
             braces += 1
         elif char == "}":
-            if braces == 0:
-                return False
             braces -= 1
-    return not (in_class or escaped or braces)
+            if braces < 0:
+                return False
+        index += 1
+    return braces == 0
+
+
+def _class_end(pattern: str, index: int) -> int:
+    """Return the index of the ']' that closes a class, or -1 if it is empty or unclosed.
+
+    As in Doublestar, a class needs one character after an optional '!' or '^'.
+    """
+    if index < len(pattern) and pattern[index] in "!^":
+        index += 1
+    start = index
+    while index < len(pattern):
+        if pattern[index] == "\\":
+            index += 1
+        elif pattern[index] == "]":
+            return index if index > start else -1
+        index += 1
+    return -1
 
 
 def _parse_labels(name: str, raw_labels: object) -> dict[str, str]:

@@ -105,11 +105,27 @@ def test_parse_manual_log_files_without_labels_keeps_topology_only():
         ),
         (
             "- name: app\n  paths: [/var/log/*.log]\n  exclude: ['/var/log/[ab.log']",
-            r"exclude entry '/var/log/\[ab.log' has an unclosed",
+            r"exclude entry '/var/log/\[ab.log' has invalid glob syntax",
         ),
         (
             "- name: app\n  paths: ['/var/log/{a,b.log']",
-            r"paths entry '/var/log/\{a,b.log' has an unclosed",
+            r"paths entry '/var/log/\{a,b.log' has invalid glob syntax",
+        ),
+        (
+            "- name: app\n  paths: [/var/log/*.log]\n  exclude: ['/var/log/[!].log']",
+            r"exclude entry '/var/log/\[!\]\.log' has invalid glob syntax",
+        ),
+        (
+            "- name: app\n  paths: [/var/log/*.log]\n  exclude: ['/var/log/[].log']",
+            r"exclude entry '/var/log/\[\]\.log' has invalid glob syntax",
+        ),
+        (
+            "- name: app\n  paths: ['/var/log/a}.log']",
+            r"paths entry '/var/log/a\}\.log' has invalid glob syntax",
+        ),
+        (
+            "- name: app\n  paths: ['/var/log/a.log\\']",
+            r"paths entry '/var/log/a\.log\\' has invalid glob syntax",
         ),
     ],
 )
@@ -218,9 +234,16 @@ def test_manual_log_files_render_each_path_and_join_excludes_into_one_glob():
 
 @pytest.mark.parametrize(
     "path",
-    ["/var/log/[ab].log", "/var/log/{a,b}.log", "/var/log/{a,{b,c}}/*.log", "/var/log/a\\[.log"],
+    [
+        "/var/log/[ab].log",
+        "/var/log/[!a].log",
+        "/var/log/[^a-c].log",
+        "/var/log/{a,b}.log",
+        "/var/log/{a,{b,c}}/*.log",
+        "/var/log/a\\[.log",
+    ],
 )
-def test_parse_manual_log_files_accepts_closed_globs(path):
+def test_parse_manual_log_files_accepts_valid_globs(path):
     (group,) = _parse(f"- name: app\n  paths: ['{path}']\n")
     assert group.file_log_sources[0].include == [path]
 
