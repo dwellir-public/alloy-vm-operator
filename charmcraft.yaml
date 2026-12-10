@@ -116,6 +116,33 @@ config:
         - `labels`
       default: ""
       type: string
+    manual-log-files:
+      description: |
+        YAML list of host log files that Alloy tails and ships to Loki. Use it
+        when the principal charm cannot provide `machine-observability`.
+        Alloy only enables these jobs when `send-loki-logs` or
+        `grafana-cloud-config` provides a Loki endpoint.
+
+        Supported fields per job:
+        - `name` (required): unique job name.
+        - `paths` (required): list of absolute file paths or globs.
+        - `exclude` (optional): list of absolute paths or globs to skip.
+        - `labels` (optional): map of static stream labels. Names must be
+          valid Prometheus label names, must not start with `__` or `juju_`.
+
+        Every stream also gets this unit's Juju topology labels. Keep labels
+        low-cardinality. Put variable data, such as IDs or timestamps, in the
+        log line, not in a label. The `alloy` user must be able to read the
+        files, for example through the `adm` group.
+
+        Example:
+          - name: upgrade-clanker-audit
+            paths: ["/var/log/upgrade-clanker/audit.jsonl"]
+            labels:
+              service: upgrade-clanker
+              log_source: audit
+      default: ""
+      type: string
     enable-host-alarms:
       description: |
         Publish built-in host disk and memory usage alert rules (80% warning,

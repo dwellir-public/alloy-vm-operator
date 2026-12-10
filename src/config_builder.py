@@ -45,6 +45,12 @@ def _alloy_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace("\ufeff", "\\ufeff")
 
 
+def sanitize_component_name(name: str) -> str:
+    """Return an Alloy component label derived from a free-form name."""
+    sanitized = re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_").lower()
+    return sanitized or "metrics"
+
+
 @dataclass(frozen=True)
 class ScrapeTarget:
     """One rendered Alloy scrape target."""
@@ -724,11 +730,11 @@ class ConfigBuilder:
                 rendered.extend(
                     [
                         "    {",
-                        f'      __path__ = "{include}",',
+                        f"      __path__ = {_alloy_string(include)},",
                         *(
                             [
                                 "      __path_exclude__ = "
-                                f'"{self._combine_excludes(source.exclude)}",'
+                                f"{_alloy_string(self._combine_excludes(source.exclude))},"
                             ]
                             if source.exclude
                             else []
@@ -741,12 +747,14 @@ class ConfigBuilder:
 
     @staticmethod
     def _sanitize_component_name(name: str) -> str:
-        sanitized = re.sub(r"[^a-zA-Z0-9_]+", "_", name).strip("_").lower()
-        return sanitized or "metrics"
+        return sanitize_component_name(name)
 
     @staticmethod
     def _combine_excludes(excludes: list[str]) -> str:
-        return ",".join(excludes)
+        # __path_exclude__ takes one glob, so several excludes become a brace alternation.
+        if len(excludes) == 1:
+            return excludes[0]
+        return "{" + ",".join(excludes) + "}"
 
     @staticmethod
     def _render_key(key: str) -> str:

@@ -672,6 +672,79 @@ juju ssh alloy-vm/<unit> 'journalctl -n 20 --no-pager -u snap.lxd.daemon.service
 ```
 
 
+## Ship host log files without a relation
+
+Use `manual-log-files` to tail host log files when the principal charm cannot
+provide `machine-observability`. A plain `ubuntu` principal is one example.
+`config-override` is not needed, so the rest of the generated config stays
+managed.
+
+Prerequisite: Alloy only enables manual log file jobs when it has a Loki
+endpoint from `send-loki-logs` or `grafana-cloud-config`. Without one, the unit
+waits with `Waiting for Loki before enabling manual log files`.
+
+Each job takes these fields:
+
+- `name` (required): unique job name. Names that differ only in punctuation or
+  case count as duplicates, because they map to the same Alloy component.
+- `paths` (required): list of absolute file paths or globs.
+- `exclude` (optional): list of absolute paths or globs to skip.
+- `labels` (optional): map of static stream labels. Names must be valid
+  Prometheus label names. They must not start with `__` or `juju_`.
+
+Every stream also gets this unit's Juju topology labels (`juju_model`,
+`juju_model_uuid`, `juju_application`, `juju_unit`, `juju_charm`). Alloy adds
+a `filename` label. Keep your labels low-cardinality. Put variable data, such
+as IDs, run numbers, or timestamps, in the log line, not in a label.
+
+The `alloy` user must be able to read the files. On Ubuntu, a log directory
+owned by group `adm` with mode `2750` and files with mode `0640` works, because
+`alloy` is in `adm`.
+
+Example: ship the Upgrade Clanker audit log.
+
+```yaml
+# manual-log-files.yaml
+- name: upgrade-clanker-audit
+  paths: ["/var/log/upgrade-clanker/audit.jsonl"]
+  labels:
+    service: upgrade-clanker
+    log_source: audit
+```
+
+```bash
+juju config alloy-upgrade-clanker manual-log-files="$(cat manual-log-files.yaml)"
+```
+
+What Alloy will do:
+
+- render `local.file_match` and `loki.source.file` components named
+  `manual__upgrade_clanker_audit_filelogs`
+- render `loki.process "manual__upgrade_clanker_audit"`, which adds the Juju
+  topology labels and the job labels
+- forward the entries to the existing `loki.write "main"` receiver
+
+Verify the rendered config:
+
+```bash
+juju ssh alloy-upgrade-clanker/0 'grep -n "manual__upgrade_clanker_audit" -A12 /etc/alloy/config.alloy'
+```
+
+Query Loki for the stream:
+
+```logql
+{service="upgrade-clanker", log_source="audit"}
+```
+
+Invalid YAML or an invalid job blocks the unit with a message that names the
+problem. The charm keeps the last applied config until you fix the value.
+
+To remove the jobs again:
+
+```bash
+juju config alloy-upgrade-clanker manual-log-files=""
+```
+
 ## One Alloy per machine
 
 Alloy is one machine-wide service with one config file, so exactly one unit
