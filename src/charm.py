@@ -54,6 +54,7 @@ from machine_observability_sources import (
     MachineObservabilitySource,
     translate_machine_observability_payload,
 )
+from manual_log_files import ManualLogFilesError, parse_manual_log_files
 from manual_metrics_jobs import ManualMetricsJobsError, parse_manual_metrics_jobs
 from outbound_endpoints import OutboundEndpoint, dedupe_endpoints
 
@@ -1244,14 +1245,18 @@ class AlloyCharm(ops.CharmBase):
         alloy.ensure_config_dir_permissions(str(Path(DEFAULT_CONFIG_PATH).parent))
         try:
             manual_metrics_jobs = self._manual_metrics_scrape_jobs()
-        except ManualMetricsJobsError as exc:
+            manual_log_files = self._manual_log_source_groups()
+        except (ManualMetricsJobsError, ManualLogFilesError) as exc:
             self.unit.status = ops.BlockedStatus(str(exc))
             self._render_failure = str(exc)
             return None
         contract_error = self._machine_observability_contract_error()
         if contract_error is not None:
             return ops.BlockedStatus(contract_error)
-        config_text = self._render_config_text(manual_metrics_jobs=manual_metrics_jobs)
+        config_text = self._render_config_text(
+            manual_metrics_jobs=manual_metrics_jobs,
+            manual_log_files=manual_log_files,
+        )
         desired_custom_args = self._desired_custom_args()
         live_debugging = self._live_debugging_enabled()
         syslog_receivers_enabled = self._syslog_receivers_enabled()
@@ -1263,6 +1268,7 @@ class AlloyCharm(ops.CharmBase):
             return self._post_config_status(
                 "Alloy config updated and valid",
                 manual_metrics_jobs=manual_metrics_jobs,
+                manual_log_files=manual_log_files,
             )
         if (
             self._stored.last_good_config
@@ -1276,6 +1282,7 @@ class AlloyCharm(ops.CharmBase):
             return self._post_config_status(
                 "Alloy config updated and valid",
                 manual_metrics_jobs=manual_metrics_jobs,
+                manual_log_files=manual_log_files,
             )
         if not self._validate_config_text(config_text):
             logger.warning("Configuration validation failed; keeping previous config.")
@@ -1310,6 +1317,7 @@ class AlloyCharm(ops.CharmBase):
         return self._post_config_status(
             "Alloy config updated and valid",
             manual_metrics_jobs=manual_metrics_jobs,
+            manual_log_files=manual_log_files,
         )
 
     def _reconcile_config_drift_status(self) -> None:
@@ -1385,7 +1393,12 @@ class AlloyCharm(ops.CharmBase):
             self.unit.status, ops.BlockedStatus
         ) and self.unit.status.message.startswith("Grafana Cloud ")
 
-    def _render_config_text(self, *, manual_metrics_jobs: list[MetricsScrapeJob]) -> str:
+    def _render_config_text(
+        self,
+        *,
+        manual_metrics_jobs: list[MetricsScrapeJob],
+        manual_log_files: list[LogSourceGroup],
+    ) -> str:
         override = str(self.config.get("config-override", "")).strip()
         if override:
             return override
@@ -1406,16 +1419,11 @@ class AlloyCharm(ops.CharmBase):
             syslog_rate_burst=self._syslog_rate_burst(),
             receiver_hostname=self._syslog_receiver_hostname(),
             receiver_ip=self._syslog_receiver_ip(),
-            topology_labels=self._topology.as_dict(
-                remapped_keys={
-                    "model": "juju_model",
-                    "model_uuid": "juju_model_uuid",
-                    "application": "juju_application",
-                    "unit": "juju_unit",
-                    "charm_name": "juju_charm",
-                }
-            ),
-            log_source_groups=self._machine_observability_log_source_groups(),
+            topology_labels=self._juju_topology_labels(),
+            log_source_groups=[
+                *self._machine_observability_log_source_groups(),
+                *self._active_manual_log_files(manual_log_files=manual_log_files),
+            ],
         )
         return f"{alloy.GENERATED_CONFIG_HEADER}{builder.build()}"
 
@@ -1673,16 +1681,39 @@ class AlloyCharm(ops.CharmBase):
             return []
         return parse_manual_metrics_jobs(
             str(self.config.get("manual-metrics-jobs", "")),
-            topology_labels=self._topology.as_dict(
-                remapped_keys={
-                    "model": "juju_model",
-                    "model_uuid": "juju_model_uuid",
-                    "application": "juju_application",
-                    "unit": "juju_unit",
-                    "charm_name": "juju_charm",
-                }
-            ),
+            topology_labels=self._juju_topology_labels(),
         )
+
+    def _juju_topology_labels(self) -> dict[str, str]:
+        """Return this unit's Juju topology as juju_* label names."""
+        return self._topology.as_dict(
+            remapped_keys={
+                "model": "juju_model",
+                "model_uuid": "juju_model_uuid",
+                "application": "juju_application",
+                "unit": "juju_unit",
+                "charm_name": "juju_charm",
+            }
+        )
+
+    def _manual_log_source_groups(self) -> list[LogSourceGroup]:
+        """Parse manual operator-defined log file jobs from charm config."""
+        if str(self.config.get("config-override", "")).strip():
+            return []
+        return parse_manual_log_files(
+            str(self.config.get("manual-log-files", "")),
+            topology_labels=self._juju_topology_labels(),
+        )
+
+    def _active_manual_log_files(
+        self,
+        *,
+        manual_log_files: list[LogSourceGroup],
+    ) -> list[LogSourceGroup]:
+        """Return manual log file jobs only when a Loki endpoint exists."""
+        if not self._loki_endpoint_urls():
+            return []
+        return manual_log_files
 
     def _translated_metrics_scrape_jobs(self) -> list[MetricsScrapeJob]:
         """Translate a supported subset of Prometheus scrape jobs into Alloy jobs."""
@@ -1905,6 +1936,7 @@ class AlloyCharm(ops.CharmBase):
         active_message: str,
         *,
         manual_metrics_jobs: list[MetricsScrapeJob] | None = None,
+        manual_log_files: list[LogSourceGroup] | None = None,
     ) -> ops.StatusBase:
         """Return the desired post-config status for the current relation state."""
         if (
@@ -1915,6 +1947,8 @@ class AlloyCharm(ops.CharmBase):
             return ops.WaitingStatus(
                 "Waiting for remote write before enabling manual or related metrics scraping"
             )
+        if manual_log_files and not self._loki_endpoint_urls():
+            return ops.WaitingStatus("Waiting for Loki before enabling manual log files")
         return ops.ActiveStatus(active_message)
 
     def _grafana_cloud_status_error(self) -> str | None:

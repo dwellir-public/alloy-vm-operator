@@ -10,6 +10,7 @@
 - forward metrics over `send-remote-write`
 - consume authenticated cloud sink config over `grafana-cloud-config`
 - receive logs over `syslog-receiver`
+- tail host log files from the `manual-log-files` config option
 - forward logs over `send-loki-logs`
 - validate and forward v3 Prometheus and Loki alert rules
 - publish built-in host disk and memory usage alert rules (opt-out via `enable-host-alarms`)
@@ -97,6 +98,7 @@ For logs, Alloy can:
 - forward local host journald selections from charm config
 - accept remote syslog traffic through `syslog-receiver`
 - consume related principal workload logs over `machine-observability`
+- tail host log files from the `manual-log-files` config option
 
 Outbound Loki sinks can come from `send-loki-logs` or
 `grafana-cloud-config`, and when both are present the rendered `loki.write`
@@ -108,6 +110,11 @@ The important topology distinction is:
 - host-configured journal capture keeps `alloy-vm` topology
 - `machine-observability` log inputs render one `loki.process` per related
   principal and apply that provider's `source_topology`
+- `manual-log-files` jobs render one `loki.process` per job, named
+  `manual_<job>`, and apply `alloy-vm` topology plus the job's static labels.
+  [`src/manual_log_files.py`](../src/manual_log_files.py) parses them into the
+  same `LogSourceGroup` model as `machine-observability` log inputs. They render
+  only when a Loki endpoint exists.
 
 This is what allows one `alloy-vm` unit to aggregate `op-node` and `op-reth`
 on the same machine without collapsing both streams into `alloy-vm` labels.

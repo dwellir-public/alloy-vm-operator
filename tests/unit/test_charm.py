@@ -1274,3 +1274,79 @@ def test_manual_metrics_jobs_invalid_config_blocks(monkeypatch):
     assert state_out.unit_status == testing.BlockedStatus(
         "manual metrics job 'external-node-exporter' labels must not override reserved juju labels"
     )
+
+
+MANUAL_LOG_FILES = """
+- name: upgrade-clanker-audit
+  paths: ["/var/log/upgrade-clanker/audit.jsonl"]
+  labels:
+    service: upgrade-clanker
+    log_source: audit
+"""
+
+
+def _manual_log_files_charm_run(monkeypatch, *, loki_endpoints, manual_log_files):
+    ctx = testing.Context(AlloyCharm)
+    seen = {}
+    monkeypatch.setattr("charm.alloy.ensure_config_dir_permissions", lambda *_: None)
+    monkeypatch.setattr("charm.alloy.verify_config", lambda **_: None)
+    monkeypatch.setattr("charm.alloy.restart", lambda: None)
+    monkeypatch.setattr("charm.alloy.reload", lambda: None)
+    monkeypatch.setattr("charm.AlloyCharm._write_alloy_systemd_unit_defaults", lambda *_: None)
+    monkeypatch.setattr("charm.alloy.read_custom_args", lambda: DEFAULT_ARGS)
+    monkeypatch.setattr("charm.alloy.write_custom_args", lambda *_: None)
+    monkeypatch.setattr("charm.AlloyCharm._loki_endpoint_urls", lambda *_: loki_endpoints)
+
+    def write_config_text(config_text: str, **_):
+        seen["config"] = config_text
+
+    monkeypatch.setattr("charm.alloy.write_config_text", write_config_text)
+    config = {
+        "config-override": "",
+        "custom_args": DEFAULT_ARGS,
+        "alloy-livedebugging": False,
+        "enable-syslogreceivers": False,
+        "systemd-units": "",
+        "manual-log-files": manual_log_files,
+        "log-level": "info",
+    }
+    state_out = ctx.run(ctx.on.config_changed(), testing.State(config=config))
+    return seen.get("config", ""), state_out.unit_status
+
+
+def test_manual_log_files_render_with_loki(monkeypatch):
+    rendered, status = _manual_log_files_charm_run(
+        monkeypatch,
+        loki_endpoints=["http://10.0.0.20:3100/loki/api/v1/push"],
+        manual_log_files=MANUAL_LOG_FILES,
+    )
+
+    assert 'loki.process "manual_upgrade_clanker_audit" {' in rendered
+    assert '__path__ = "/var/log/upgrade-clanker/audit.jsonl",' in rendered
+    assert 'service = "upgrade-clanker",' in rendered
+    assert 'juju_application = "alloy-vm",' in rendered
+    assert 'loki.write "main" {' in rendered
+    assert status == testing.ActiveStatus("Alloy config updated and valid")
+
+
+def test_manual_log_files_wait_for_loki(monkeypatch):
+    rendered, status = _manual_log_files_charm_run(
+        monkeypatch,
+        loki_endpoints=[],
+        manual_log_files=MANUAL_LOG_FILES,
+    )
+
+    assert "manual_upgrade_clanker_audit" not in rendered
+    assert status == testing.WaitingStatus("Waiting for Loki before enabling manual log files")
+
+
+def test_manual_log_files_invalid_config_blocks(monkeypatch):
+    _, status = _manual_log_files_charm_run(
+        monkeypatch,
+        loki_endpoints=["http://10.0.0.20:3100/loki/api/v1/push"],
+        manual_log_files="- name: audit\n  paths: [var/log/audit.jsonl]\n",
+    )
+
+    assert status == testing.BlockedStatus(
+        "manual log file job 'audit' paths entry 'var/log/audit.jsonl' must be an absolute path"
+    )
